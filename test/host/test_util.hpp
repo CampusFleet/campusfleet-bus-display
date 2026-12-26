@@ -70,7 +70,8 @@ inline std::string to_hex(const std::vector<uint8_t> &v)
 
 inline bool same(const uint8_t *a, const std::vector<uint8_t> &b, size_t n)
 {
-    return b.size() == n && std::memcmp(a, b.data(), n) == 0;
+    // memcmp with a null pointer is undefined even for n == 0 (an empty vector's data() may be null).
+    return b.size() == n && (n == 0 || std::memcmp(a, b.data(), n) == 0);
 }
 
 /** splitmix64: deterministic inputs for the robustness tests. */

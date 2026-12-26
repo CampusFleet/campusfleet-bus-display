@@ -35,8 +35,10 @@ sets up or checks the display). Single use per student per block (Redis), as bef
 - `frame = type (1) || length (2, big-endian) || payload (length) || crc32 (4, big-endian)`.
   CRC-32 is the zlib/IEEE polynomial over `type || length || payload`. Payload ≤ 300 bytes.
 - A frame with a bad CRC, bad base64url or a length that does not match is answered with `ERROR BAD_FRAME`
-  when the type byte is readable, else ignored. Every field below has a fixed size or a 1-byte length with a maximum.
-- Integers are big-endian unsigned unless noted. Strings are ASCII `[0-9A-Za-z .-]`.
+  when the type byte is readable, else ignored. Every field below has a fixed size or a length prefix with a maximum
+  (1 byte; 2 bytes for the PROVISION envelope).
+- Integers are big-endian unsigned unless noted. `firmwareVersion` and `busNumber` are ASCII `[0-9A-Za-z .-]`;
+  `code` and the ERROR `message` are printable ASCII (0x20–0x7E).
 
 ### Messages
 
@@ -116,12 +118,13 @@ only active once the board shows it holds the right key.
 
 ## Setup sequence
 
-1. Host sends HELLO every 500 ms until INFO (8 s). No INFO, or an older `firmwareVersion` → install the firmware
-   pinned by the platform, then HELLO again.
+1. Host sends HELLO every 500 ms until INFO (8 s). No INFO, or a `firmwareVersion` other than the one pinned by the
+   platform → install the pinned firmware, then HELLO again.
 2. `POST /api/engineer/bus-displays/provision` with the INFO fields → `{ provisionId, envelope, keyVersion, busNumber }`.
 3. PROVISION (with the time since step 2 answered) → PROVISIONED. The host checks `provisionId`, `busId`, `keyVersion`.
-4. `POST /api/engineer/bus-displays/<provisionId>/confirm { proof }` → the display is active; the bus's previous
-   display (older key version) stops working at once.
+4. `POST /api/engineer/bus-displays/<provisionId>/confirm { proof, deviceTimeMs }` (`proof` as 32 hex characters,
+   `deviceTimeMs` = PROVISIONED `timeMs`) → the display is active; the bus's previous display (older key version)
+   stops working at once.
 5. STATUS → `POST /api/engineer/bus-displays/check { code, source: "usb", deviceTimeMs, ageMs }` → clock offset.
 
 ## Clock

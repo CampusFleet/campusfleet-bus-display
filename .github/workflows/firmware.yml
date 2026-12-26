@@ -1,0 +1,172 @@
+name: firmware
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  # ESP-IDF release used by every build (also the image tag below and the version in dependencies.lock).
+  IDF_VERSION: v5.5.6
+  # Public development key (platform: node tools/bus-display-seal-key.mjs --dev). Its secret is published,
+  # so a release must never trust it.
+  DEV_SEAL_PUBKEY: w6eOYPx9YLWDi_9GFbtW8iEsgvTaR73L3Qo6DutLdU8
+
+jobs:
+  host-tests:
+    name: Host tests (clang, ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch mbedtls from ESP-IDF
+        run: |
+          git clone --depth 1 --branch "$IDF_VERSION" --filter=blob:none --sparse \
+            https://github.com/espressif/esp-idf.git "$RUNNER_TEMP/esp-idf"
+          git -C "$RUNNER_TEMP/esp-idf" sparse-checkout set components/mbedtls
+          git -C "$RUNNER_TEMP/esp-idf" submodule update --init --depth 1 components/mbedtls/mbedtls
+          echo "IDF_PATH=$RUNNER_TEMP/esp-idf" >> "$GITHUB_ENV"
+
+      - name: Install clang and ninja
+        run: sudo apt-get update && sudo apt-get install -y clang ninja-build
+
+      - name: Build
+        run: |
+          cmake -S test/host -B build-host -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-host
+
+      - name: Test
+        run: |
+          # ASan needs the classic mmap randomisation on recent runner kernels.
+          sudo sysctl -w vm.mmap_rnd_bits=28
+          ctest --test-dir build-host --output-on-failure
+
+  build:
+    name: ESP-IDF build (development key)
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.5.6
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32
+          idf.py build
+          idf.py size
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-dev-${{ github.sha }}
+          retention-days: 14
+          path: |
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/campusfleet-bus-display.bin
+            build/flasher_args.json
+
+  release-build:
+    name: Release build (production key)
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    needs: host-tests
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.5.6
+    env:
+      CF_SERVER_SEAL_PUBKEY: ${{ vars.CF_SERVER_SEAL_PUBKEY }}
+      CF_SERVER_SEAL_PUBKEY_2: ${{ vars.CF_SERVER_SEAL_PUBKEY_2 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag and the server keys
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < version.txt)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version.txt ($version). Bump version.txt and tag v$version."
+            exit 1
+          fi
+          key_re='^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$'
+          if [ -z "$CF_SERVER_SEAL_PUBKEY" ]; then
+            echo "::error::Repository variable CF_SERVER_SEAL_PUBKEY is not set (platform: node tools/bus-display-seal-key.mjs)."
+            exit 1
+          fi
+          if ! [[ "$CF_SERVER_SEAL_PUBKEY" =~ $key_re ]]; then
+            echo "::error::CF_SERVER_SEAL_PUBKEY is not a 43-character base64url X25519 public key."
+            exit 1
+          fi
+          if [ -n "$CF_SERVER_SEAL_PUBKEY_2" ] && ! [[ "$CF_SERVER_SEAL_PUBKEY_2" =~ $key_re ]]; then
+            echo "::error::CF_SERVER_SEAL_PUBKEY_2 is not a 43-character base64url X25519 public key."
+            exit 1
+          fi
+          for key in "$CF_SERVER_SEAL_PUBKEY" "$CF_SERVER_SEAL_PUBKEY_2"; do
+            if [ "$key" = "$DEV_SEAL_PUBKEY" ]; then
+              echo "::error::A release must not trust the public development key."
+              exit 1
+            fi
+          done
+
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          set -euo pipefail
+          printf 'CONFIG_CF_SERVER_SEAL_PUBKEY="%s"\nCONFIG_CF_SERVER_SEAL_PUBKEY_2="%s"\n' \
+            "$CF_SERVER_SEAL_PUBKEY" "$CF_SERVER_SEAL_PUBKEY_2" > sdkconfig.release
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" set-target esp32
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.release" build
+          idf.py size
+          idf_version="$(idf.py --version | sed -n 's/^ESP-IDF //p')"
+          python3 tools/release_manifest.py --build build --out dist --idf "$idf_version" \
+            --server-key "$CF_SERVER_SEAL_PUBKEY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish the GitHub Release
+    needs: release-build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ github.ref_name }}
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          # Release notes: this version's section of CHANGELOG.md, then the values to pin in the platform.
+          awk -v v="$version" '$0 ~ "^## \\[?" v "\\]?" {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "Pin this release in the platform (src/lib/bus-display/firmware.ts) with the values in manifest.json."
+            echo
+            echo '```json'
+            cat dist/manifest.json
+            echo '```'
+          } >> notes.md
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Bus door display $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            dist/bootloader.bin dist/partition-table.bin dist/campusfleet-bus-display.bin \
+            dist/SHA256SUMS dist/manifest.json

@@ -1,0 +1,7 @@
+# CampusFleet door display, 4 MB flash. No OTA: new firmware is installed over USB by the setup screen.
+# Name,   Type, SubType,  Offset,   Size,     Flags
+nvs,      data, nvs,      0x9000,   0x6000,
+phy_init, data, phy,      0xf000,   0x1000,
+factory,  app,  factory,  0x10000,  0x1F0000,
+# Reserved for NVS encryption in a later release (not used by 1.0.0).
+nvs_keys, data, nvs_keys, 0x200000, 0x1000,   encrypted

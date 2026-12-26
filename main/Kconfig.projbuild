@@ -1,0 +1,97 @@
+menu "CampusFleet door display"
+
+    config CF_SERVER_SEAL_PUBKEY
+        string "Trusted server seal public key (base64url, 43 characters)"
+        default "w6eOYPx9YLWDi_9GFbtW8iEsgvTaR73L3Qo6DutLdU8"
+        help
+            X25519 public key of the CampusFleet server that seals bus keys for this display. Print it with
+            "node tools/bus-display-seal-key.mjs" in the platform repo (BUS_DISPLAY_SECRET set).
+            The default is the public DEVELOPMENT key: its secret is published, so anyone can set up a
+            display that trusts it, and the screen shows a "DEV BUILD" badge. Release builds set the
+            production key (GitHub Actions variable CF_SERVER_SEAL_PUBKEY).
+
+    config CF_SERVER_SEAL_PUBKEY_2
+        string "Second trusted server seal public key (optional)"
+        default ""
+        help
+            Optional second key, for moving to a new server secret: displays built with both keys accept
+            envelopes from either server. Leave empty normally.
+
+    menu "Wiring"
+        comment "Defaults match the platform's wiring guide (shared/wiring.ts, WIRING_VERSION 1)."
+
+        config CF_PIN_SPI_SCK
+            int "Screen SCK GPIO"
+            range 0 39
+            default 18
+
+        config CF_PIN_SPI_MOSI
+            int "Screen SDI (MOSI) GPIO"
+            range 0 39
+            default 23
+
+        config CF_PIN_LCD_CS
+            int "Screen CS GPIO"
+            range 0 39
+            default 25
+
+        config CF_PIN_LCD_DC
+            int "Screen DC/RS GPIO"
+            range 0 39
+            default 27
+
+        config CF_PIN_LCD_RESET
+            int "Screen RESET GPIO (-1: not connected)"
+            range -1 39
+            default 33
+
+        config CF_PIN_I2C_SDA
+            int "Clock module SDA GPIO"
+            range 0 39
+            default 21
+
+        config CF_PIN_I2C_SCL
+            int "Clock module SCL GPIO"
+            range 0 39
+            default 22
+
+        config CF_I2C_FREQ_HZ
+            int "Clock module I2C speed (Hz)"
+            range 10000 400000
+            default 400000
+    endmenu
+
+    menu "Screen"
+        config CF_LCD_SPI_FREQ_HZ
+            int "SPI clock (Hz)"
+            range 1000000 80000000
+            default 40000000
+
+        config CF_LCD_BGR
+            bool "Panel uses BGR colour order"
+            default y
+            help
+                Most ST7796 modules are BGR. Turn off if red and blue are swapped.
+
+        config CF_LCD_INVERT
+            bool "Invert colours"
+            default n
+            help
+                Turn on if the screen shows white as black (common on IPS panels).
+
+        config CF_LCD_SWAP_XY
+            bool "Swap X and Y (landscape)"
+            default y
+
+        config CF_LCD_MIRROR_X
+            bool "Mirror X"
+            default n
+            help
+                With "Mirror Y" also on, the picture turns 180 degrees.
+
+        config CF_LCD_MIRROR_Y
+            bool "Mirror Y"
+            default n
+    endmenu
+
+endmenu

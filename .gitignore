@@ -1,10 +1,18 @@
-.pio/
+# ESP-IDF
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+
+# Host tests
+build-host/
+
+# Editors and OS
 .vscode/
 .idea/
-*.o
-*.elf
-*.bin
-*.hex
 .DS_Store
 *.swp
 *~
+
+# Release output (CI)
+dist/

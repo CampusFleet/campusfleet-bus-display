@@ -1,0 +1,50 @@
+# CampusFleet door display: ESP32-WROOM-32 DevKit (4 MB flash), ESP-IDF v5.5.
+# Project options (pins, screen, trusted server key) are in main/Kconfig.projbuild ("CampusFleet door display").
+CONFIG_IDF_TARGET="esp32"
+
+# Flash layout (partitions.csv): bootloader 0x1000, partition table 0x8000, app 0x10000.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0x8000
+
+# Build: optimised, and the same bytes from the same sources (release checksums can be reproduced).
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_APP_REPRODUCIBLE_BUILD=y
+
+# System
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+# 1 ms ticks: the clock sync polls the DS3231 seconds register every millisecond.
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# UART0 at 115200 carries both the console and the setup link; logs stay quiet.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+
+# No radio: Bluetooth is off and Wi-Fi is never started (randomness comes from the SAR ADC source).
+CONFIG_BT_ENABLED=n
+
+# mbedtls features the setup needs (all ESP-IDF defaults, listed so they are not switched off by accident).
+CONFIG_MBEDTLS_ECP_C=y
+CONFIG_MBEDTLS_ECDH_C=y
+CONFIG_MBEDTLS_ECP_DP_CURVE25519_ENABLED=y
+CONFIG_MBEDTLS_GCM_C=y
+CONFIG_MBEDTLS_HARDWARE_AES=y
+CONFIG_MBEDTLS_HARDWARE_SHA=y
+CONFIG_MBEDTLS_HARDWARE_MPI=y
+
+# LVGL 9
+CONFIG_LV_COLOR_DEPTH_16=y
+CONFIG_LV_MEM_SIZE=65536
+CONFIG_LV_DEF_REFR_PERIOD=20
+CONFIG_LV_FONT_MONTSERRAT_14=y
+CONFIG_LV_FONT_MONTSERRAT_16=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
+CONFIG_LV_USE_QRCODE=y
+CONFIG_LV_BUILD_EXAMPLES=n
+CONFIG_LV_BUILD_DEMOS=n

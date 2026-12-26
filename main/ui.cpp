@@ -25,7 +25,7 @@ namespace ui {
 namespace {
 
 constexpr uint32_t kTickMs = 20;
-constexpr int32_t kQrSize = 300;  // includes LVGL's quiet zone; the screen around it is white too
+constexpr int32_t kQrSize = 300;  // landscape; includes LVGL's quiet zone, and the screen around it is white too
 constexpr int32_t kBarMax = 1000;
 
 enum class Screen { None, Saving, ClockMissing, NotSetUp, ClockNotSet, Ready };
@@ -104,15 +104,19 @@ void create_message_page(lv_obj_t *scr, int32_t w, int32_t h)
 
 void create_ready_page(lv_obj_t *scr, int32_t w, int32_t h)
 {
+    // Landscape (default): QR left, text right. Portrait (swap X/Y off): QR on top, a little smaller, under a
+    // free row for the DEV BUILD badge so the badge never covers the code.
     const bool landscape = w > h;
-    const int32_t info_w = landscape ? 160 : kQrSize;
+    const int32_t qr_size = landscape ? kQrSize : kQrSize - 20;
+    const int32_t info_w = landscape ? 160 : qr_size;
     s.ready = plain(scr);
     lv_obj_set_size(s.ready, w, h);
     lv_obj_set_flex_flow(s.ready, landscape ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(s.ready, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    if (!landscape) lv_obj_set_style_pad_top(s.ready, 30, 0);
 
     s.qr = lv_qrcode_create(s.ready);
-    lv_qrcode_set_size(s.qr, kQrSize);
+    lv_qrcode_set_size(s.qr, qr_size);
     lv_qrcode_set_dark_color(s.qr, lv_color_black());
     lv_qrcode_set_light_color(s.qr, lv_color_white());
     lv_qrcode_set_quiet_zone(s.qr, true);
@@ -126,7 +130,7 @@ void create_ready_page(lv_obj_t *scr, int32_t w, int32_t h)
     lv_label_set_text_static(label(info, &cf_font_20, muted(), info_w), "Bus");
     s.bus_number = label(info, &lv_font_montserrat_48, ink(), info_w);
     lv_obj_t *scan = label(info, &cf_font_20, ink(), info_w);
-    lv_label_set_text_static(scan, "Scan to\ncheck in");
+    lv_label_set_text_static(scan, landscape ? "Scan to\ncheck in" : "Scan to check in");
     lv_obj_set_style_pad_top(scan, 6, 0);
 
     s.bar = lv_bar_create(info);
